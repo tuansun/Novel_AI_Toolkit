@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Novel AI Toolkit Studio — Không gian sáng tác Local LLM</title>
+  <meta name="description" content="Giao diện web nội bộ sáng tác tiểu thuyết dài hơi với Unsloth Studio / LM Studio và hệ thống ký ức 4 tầng tối ưu cho 16GB RAM / 6GB VRAM.">
+  <script>
+    try {
+      const saved = localStorage.getItem("color-scheme");
+      if (saved === "light" || saved === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch (_) {}
+  </script>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-left">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">¶</span>
+        <span class="brand-title">Novel AI Studio</span>
+      </div>
+      <div class="project-switcher">
+        <label for="project-select" class="sr-only">Chọn dự án tiểu thuyết</label>
+        <select id="project-select" title="Chọn dự án"></select>
+        <button id="btn-new-project" type="button" class="btn btn-subtle btn-sm">+ Dự án</button>
+      </div>
+    </div>
+
+    <nav class="primary-nav" aria-label="Điều hướng chính">
+      <button type="button" class="nav-tab is-active" data-view="studio">Viết &amp; Đọc</button>
+      <button type="button" class="nav-tab" data-view="memory">Ký ức 4 Tầng</button>
+      <button type="button" class="nav-tab" data-view="bible">Thế giới &amp; Dàn ý</button>
+      <button type="button" class="nav-tab" data-view="rules">Quy tắc viết</button>
+    </nav>
+
+    <div class="header-right">
+      <button id="btn-open-export" type="button" class="btn btn-subtle btn-sm">Xuất bản</button>
+      <button id="btn-open-settings" type="button" class="llm-pill" title="Cấu hình kết nối Unsloth Studio / LM Studio">
+        <span id="llm-dot" class="status-dot"></span>
+        <span id="llm-label">Chưa kiểm tra LLM</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="app-main" class="app-main">
+    <!-- VIEW: STUDIO (VIẾT & ĐỌC) -->
+    <section id="view-studio" class="view is-active" aria-label="Không gian viết và đọc">
+      <div class="studio-grid">
+        <aside class="sidebar chapters-sidebar" aria-label="Danh sách chương">
+          <div class="panel-header">
+            <h2 class="panel-title">Danh sách chương</h2>
+            <button id="btn-add-chapter" type="button" class="btn btn-primary btn-sm">+ Chương</button>
+          </div>
+          <div id="chapter-list" class="chapter-list"></div>
+        </aside>
+
+        <section class="workspace-center" aria-label="Bàn viết">
+          <div id="studio-empty" class="empty-state">
+            <h1>Bắt đầu cuốn tiểu thuyết của bạn</h1>
+            <p>Tạo dự án mới hoặc chọn một dự án có sẵn. Hệ thống Ký ức 4 Tầng sẽ giữ mạch truyện liền lạc trên model local 4K–8K.</p>
+            <div class="empty-actions">
+              <button id="btn-empty-new-project" type="button" class="btn btn-primary">Tạo dự án mới</button>
+              <button id="btn-empty-settings" type="button" class="btn btn-subtle">Kết nối LM Studio / Unsloth</button>
+            </div>
+          </div>
+
+          <div id="studio-active" class="studio-workspace hidden">
+            <div class="chapter-topbar">
+              <div class="chapter-heading-wrap">
+                <span id="active-ch-badge" class="badge">Chương 1</span>
+                <input id="active-ch-title" type="text" class="inline-title-input" placeholder="Tiêu đề chương...">
+                <span id="active-ch-words" class="meta-text">0 từ</span>
+              </div>
+              <div class="mode-switch" role="tablist" aria-label="Chế độ làm việc">
+                <button type="button" class="mode-btn is-active" data-mode="read">Đọc</button>
+                <button type="button" class="mode-btn" data-mode="edit">Chỉnh sửa</button>
+                <button type="button" class="mode-btn" data-mode="scenes">Viết theo cảnh</button>
+                <button type="button" class="mode-btn" data-mode="proofread">AI Biên tập</button>
+              </div>
+            </div>
+
+            <!-- Read mode -->
+            <div id="pane-read" class="workspace-pane is-active">
+              <div class="pane-toolbar">
+                <span id="read-source-label" class="meta-text">Bản nháp hiện tại</span>
+                <div class="toolbar-actions">
+                  <button id="btn-toggle-read-source" type="button" class="btn btn-subtle btn-sm">Xem bản đã biên tập</button>
+                  <button id="btn-switch-to-edit" type="button" class="btn btn-primary btn-sm">Chỉnh sửa</button>
+                </div>
+              </div>
+              <article id="read-content" class="literary-reader"></article>
+            </div>
+
+            <!-- Edit mode -->
+            <div id="pane-edit" class="workspace-pane">
+              <div class="pane-toolbar">
+                <div class="toolbar-group">
+                  <select id="edit-target-select" class="input-compact" aria-label="Chọn bản cần sửa">
+                    <option value="content">Bản nháp gốc</option>
+                    <option value="edited_content">Bản đã biên tập</option>
+                  </select>
+                  <span id="edit-save-status" class="meta-text">Đã lưu</span>
+                </div>
+                <div class="toolbar-actions">
+                  <button id="btn-delete-chapter" type="button" class="btn btn-danger-ghost btn-sm">Xóa chương</button>
+                  <button id="btn-save-chapter" type="button" class="btn btn-primary btn-sm">Lưu thay đổi</button>
+                </div>
+              </div>
+              <div class="chapter-outline-strip">
+                <label for="active-ch-outline">Tóm tắt dàn ý chương (dùng làm mỏ neo khi lập cảnh):</label>
+                <textarea id="active-ch-outline" rows="2" placeholder="Ghi ngắn gọn mục tiêu, xung đột chính của chương này..."></textarea>
+              </div>
+              <textarea id="chapter-editor" class="manuscript-textarea" placeholder="Bắt đầu viết nội dung chương hoặc chuyển sang tab 'Viết theo cảnh' để AI viết từng cảnh liền mạch..."></textarea>
+            </div>
+
+            <!-- Scene pipeline mode -->
+            <div id="pane-scenes" class="workspace-pane">
+              <div class="pane-toolbar">
+                <div class="toolbar-group">
+                  <label for="plan-scene-count" class="meta-text">Số cảnh:</label>
+                  <select id="plan-scene-count" class="input-compact">
+                    <option value="3">3 cảnh</option>
+                    <option value="4" selected>4 cảnh</option>
+                    <option value="5">5 cảnh</option>
+                    <option value="6">6 cảnh</option>
+                  </select>
+                  <button id="btn-plan-scenes" type="button" class="btn btn-primary btn-sm">AI Lập dàn cảnh</button>
+                  <button id="btn-add-scene" type="button" class="btn btn-subtle btn-sm">+ Thêm cảnh</button>
+                </div>
+                <div class="toolbar-actions">
+                  <button id="btn-compile-scenes" type="button" class="btn btn-subtle btn-sm">Ghép cảnh vào chương</button>
+                </div>
+              </div>
+              <div id="scene-cards-list" class="scene-cards-list"></div>
+            </div>
+
+            <!-- AI Proofread mode -->
+            <div id="pane-proofread" class="workspace-pane">
+              <div class="pane-toolbar">
+                <div class="toolbar-group">
+                  <select id="proofread-mode" class="input-compact" aria-label="Chế độ biên tập">
+                    <option value="polish">Gọt giũa văn phong (Show, Don't Tell)</option>
+                    <option value="anti_slop">Diệt từ cấm AI (NoiDungCam.md)</option>
+                    <option value="pacing">Siết nhịp &amp; sửa thoại dài</option>
+                    <option value="custom">Chỉ đạo tùy chỉnh</option>
+                  </select>
+                  <input id="proofread-custom" type="text" class="input-compact hidden" placeholder="VD: Giọng văn lạnh lùng, ngắn gọn hơn...">
+                </div>
+                <div class="toolbar-actions">
+                  <button id="btn-run-proofread" type="button" class="btn btn-primary btn-sm">Chạy AI Biên tập</button>
+                  <button id="btn-stop-proofread" type="button" class="btn btn-danger-ghost btn-sm hidden">Dừng</button>
+                </div>
+              </div>
+              <div class="proofread-split">
+                <div class="proofread-col">
+                  <div class="sub-label">Văn bản gốc (có thể sửa hoặc dán đoạn trích)</div>
+                  <textarea id="proofread-input" class="split-textarea" placeholder="Nội dung cần biên tập sẽ nạp tự động từ chương hiện tại..."></textarea>
+                </div>
+                <div class="proofread-col">
+                  <div class="sub-label-row">
+                    <span class="sub-label">Kết quả biên tập <span id="proofread-progress" class="meta-text"></span></span>
+                    <div class="toolbar-actions">
+                      <button id="btn-toggle-diff" type="button" class="btn btn-subtle btn-sm">So sánh Diff</button>
+                      <button id="btn-apply-proofread" type="button" class="btn btn-primary btn-sm" disabled>Áp dụng vào bản biên tập</button>
+                    </div>
+                  </div>
+                  <textarea id="proofread-output" class="split-textarea" placeholder="Kết quả từ LLM sẽ hiển thị trực tiếp ở đây..."></textarea>
+                  <div id="proofread-diff" class="diff-viewer hidden"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right Inspector -->
+        <aside class="sidebar inspector-sidebar" aria-label="Bảng điều khiển ngữ cảnh và ký ức">
+          <div class="inspector-card">
+            <div class="inspector-head">
+              <h3>Ngân sách Token</h3>
+              <button id="btn-refresh-context" type="button" class="btn btn-subtle btn-xs">Làm mới</button>
+            </div>
+            <div id="token-meter-wrap">
+              <div class="meter-row">
+                <span id="token-summary-text" class="meta-text">Chọn một cảnh để xem</span>
+                <span id="token-pct-text" class="meta-text mono">0%</span>
+              </div>
+              <div class="meter-track"><div id="token-meter-bar" class="meter-fill" style="width:0%"></div></div>
+              <div id="token-breakdown-list" class="breakdown-list"></div>
+              <div id="context-warnings" class="inline-warnings"></div>
+            </div>
+            <button id="btn-preview-prompt" type="button" class="btn btn-subtle btn-sm full-width">Xem prompt đầy đủ gửi LLM</button>
+          </div>
+
+          <div class="inspector-card">
+            <div class="inspector-head">
+              <h3>Đồng bộ Ký ức</h3>
+              <span id="memory-sync-badge" class="badge badge-muted">Chưa đồng bộ</span>
+            </div>
+            <p class="hint-text">Sau khi viết xong chương, trích xuất tóm tắt, trạng thái nhân vật và nút thắt để chương sau nối tiếp không lặp lại.</p>
+            <button id="btn-extract-memory" type="button" class="btn btn-primary btn-sm full-width">Trích xuất &amp; Duyệt Ký ức</button>
+          </div>
+
+          <div class="inspector-card">
+            <div class="inspector-head">
+              <h3>Chống lặp &amp; Từ cấm</h3>
+              <button id="btn-run-quality" type="button" class="btn btn-subtle btn-xs">Quét ngay</button>
+            </div>
+            <div id="quality-panel" class="quality-panel">
+              <p class="hint-text">Chưa quét chương hiện tại.</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- VIEW: MEMORY VAULT (KÝ ỨC 4 TẦNG) -->
+    <section id="view-memory" class="view" aria-label="Kho ký ức 4 tầng">
+      <div class="page-container">
+        <div class="page-header">
+          <div>
+            <h1>Ký ức 4 Tầng (Chống lệch cốt truyện &amp; vòng lặp)</h1>
+            <p class="subtitle">Quản lý trực tiếp trạng thái thực tế của thế giới, bản nén mạch truyện dài hạn và bộ tìm kiếm sự thật canon FTS5.</p>
+          </div>
+          <button id="btn-save-world-state" type="button" class="btn btn-primary">Lưu Trạng thái &amp; Arc</button>
+        </div>
+
+        <div class="two-col-layout">
+          <div class="card">
+            <h2>Tầng 2 — Sổ Trạng thái Thế giới (World State Ledger)</h2>
+            <p class="hint-text">Được tiêm trực tiếp vào đầu mỗi cảnh để AI biết chính xác hiện đang ở đâu, ngày thứ mấy, ai đang giữ đồ gì và bị thương ra sao.</p>
+            <div class="form-grid-2">
+              <label class="field">
+                <span>Mốc thời gian hiện tại</span>
+                <input id="ws-timeline" type="text" placeholder="VD: Ngày 4, rạng sáng sau trận mưa tro">
+              </label>
+              <label class="field">
+                <span>Vị trí hiện tại của mạch chính</span>
+                <input id="ws-location" type="text" placeholder="VD: Hầm lưu trữ cũ phía Đông thành trì">
+              </label>
+            </div>
+
+            <div class="section-row">
+              <h3>Trạng thái nhân vật</h3>
+              <button id="btn-add-char-state" type="button" class="btn btn-subtle btn-xs">+ Thêm dòng</button>
+            </div>
+            <div id="ws-char-states" class="dynamic-list"></div>
+
+            <div class="section-row">
+              <h3>Tuyến truyện / Nút thắt đang mở</h3>
+              <button id="btn-add-thread" type="button" class="btn btn-subtle btn-xs">+ Thêm nút thắt</button>
+            </div>
+            <div id="ws-threads" class="dynamic-list"></div>
+
+            <label class="field">
+              <span>Sự thật ngắn gần nhất (mỗi dòng một ý)</span>
+              <textarea id="ws-recent-facts" rows="4" placeholder="VD: Minh đã mất một ngón tay trái khi phá ấn.&#10;Chìa khóa đồng đang nằm trong tay Lan."></textarea>
+            </label>
+          </div>
+
+          <div class="stack-col">
+            <div class="card">
+              <h2>Tầng 3 — Rolling Arc Digest</h2>
+              <p class="hint-text">Bản tóm tắt nén 3–5 câu của toàn bộ hành trình từ đầu truyện đến chương gần nhất.</p>
+              <textarea id="memory-rolling-arc" rows="5" placeholder="Sẽ được tự động cập nhật mỗi khi bạn đồng bộ ký ức chương..."></textarea>
+            </div>
+
+            <div class="card">
+              <h2>Tầng 4 — Tìm kiếm Ký ức (SQLite FTS5)</h2>
+              <div class="search-row">
+                <input id="memory-search-input" type="search" placeholder="Nhập tên nhân vật, đồ vật, sự kiện để thử truy hồi...">
+                <button id="btn-memory-search" type="button" class="btn btn-subtle">Tìm</button>
+              </div>
+              <div id="memory-search-results" class="search-results"></div>
+            </div>
+
+            <div class="card">
+              <div class="section-row">
+                <h2>Kho Sự thật Canon (Long-Term Facts)</h2>
+                <button id="btn-add-fact" type="button" class="btn btn-subtle btn-xs">+ Thêm sự thật</button>
+              </div>
+              <div id="memory-facts-list" class="facts-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: STORY BIBLE (THẾ GIỚI & DÀN Ý) -->
+    <section id="view-bible" class="view" aria-label="Thế giới và dàn ý">
+      <div class="page-container">
+        <div class="page-header">
+          <div>
+            <h1>Thế giới, Nhân vật &amp; Dàn ý</h1>
+            <p class="subtitle">Chạy từng bước AI và chỉnh sửa thủ công trước khi sang bước tiếp theo để đảm bảo logic Sanderson chặt chẽ.</p>
+          </div>
+          <button id="btn-save-bible-meta" type="button" class="btn btn-primary">Lưu thông tin truyện</button>
+        </div>
+
+        <div class="card">
+          <div class="form-grid-3">
+            <label class="field">
+              <span>Tên tiểu thuyết</span>
+              <input id="bible-title" type="text">
+            </label>
+            <label class="field">
+              <span>Thể loại</span>
+              <input id="bible-genre" type="text" placeholder="Epic Fantasy, Sci-Fi...">
+            </label>
+            <label class="field">
+              <span>Tác giả tham khảo</span>
+              <input id="bible-author" type="text" placeholder="Brandon Sanderson">
+            </label>
+          </div>
+          <div class="form-grid-2">
+            <label class="field">
+              <span>Ngôn ngữ chính</span>
+              <input id="bible-lang-main" type="text" placeholder="Tiếng Việt">
+            </label>
+            <label class="field">
+              <span>Ngôn ngữ phụ (thuật ngữ, nếu có)</span>
+              <input id="bible-lang-sub" type="text" placeholder="VD: Tiếng Anh">
+            </label>
+          </div>
+          <label class="field">
+            <span>Ý tưởng cốt lõi (1–2 câu)</span>
+            <textarea id="bible-core-idea" rows="2" placeholder="Câu chuyện kể về ai, muốn gì, và bị ngăn cản bởi giới hạn thế giới nào?"></textarea>
+          </label>
+          <div class="section-row">
+            <h3>Cốt truyện chính (3 Hồi: Promise → Progress → Payoff)</h3>
+            <button id="btn-gen-plot" type="button" class="btn btn-subtle btn-sm">AI Phác thảo Cốt truyện</button>
+          </div>
+          <textarea id="bible-main-plot" rows="6" placeholder="Cốt truyện 3 hồi..."></textarea>
+        </div>
+
+        <div class="two-col-layout">
+          <div class="card">
+            <div class="section-row">
+              <h2>Hồ sơ Nhân vật</h2>
+              <div class="toolbar-actions">
+                <button id="btn-gen-chars" type="button" class="btn btn-subtle btn-xs">AI Tạo 3 Nhân vật</button>
+                <button id="btn-add-char" type="button" class="btn btn-primary btn-xs">+ Thêm</button>
+              </div>
+            </div>
+            <div id="bible-chars-list" class="entity-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="section-row">
+              <h2>Luật Thế giới &amp; Giới hạn (Sanderson)</h2>
+              <div class="toolbar-actions">
+                <button id="btn-gen-rules" type="button" class="btn btn-subtle btn-xs">AI Tạo Quy tắc</button>
+                <button id="btn-add-rule" type="button" class="btn btn-primary btn-xs">+ Thêm</button>
+              </div>
+            </div>
+            <div id="bible-rules-list" class="entity-list"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-row">
+            <div>
+              <h2>Dàn ý Toàn truyện</h2>
+              <p class="hint-text">Tự động khởi tạo các chương tương ứng trong tab Viết &amp; Đọc.</p>
+            </div>
+            <div class="toolbar-group">
+              <label for="gen-outline-count" class="meta-text">Số chương:</label>
+              <input id="gen-outline-count" type="number" min="3" max="40" value="12" class="input-compact num-input">
+              <button id="btn-gen-outline" type="button" class="btn btn-primary btn-sm">AI Lập dàn ý chương</button>
+            </div>
+          </div>
+          <textarea id="bible-global-outline" rows="8" placeholder="Dàn ý từng chương..."></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: CRAFT RULES (QUY TẮC VIẾT) -->
+    <section id="view-rules" class="view" aria-label="Quy tắc viết và từ cấm">
+      <div class="page-container">
+        <div class="page-header">
+          <div>
+            <h1>Quy tắc viết &amp; Anti-Slop</h1>
+            <p class="subtitle">Chỉnh sửa trực tiếp 4 file Markdown gốc trong dự án. Bộ quét <code id="rules-banned-count">0</code> cụm từ cấm sẽ cập nhật ngay khi lưu.</p>
+          </div>
+          <button id="btn-save-rule-file" type="button" class="btn btn-primary">Lưu file quy tắc</button>
+        </div>
+        <div class="card">
+          <div id="rules-tabs" class="sub-tabs"></div>
+          <p id="rule-description" class="hint-text"></p>
+          <textarea id="rule-editor" class="rule-textarea" spellcheck="false"></textarea>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- DIALOG: SETTINGS (LM STUDIO / UNSLOTH STUDIO / 6GB VRAM) -->
+  <dialog id="dlg-settings" class="modal-dialog modal-lg" closedby="any" aria-labelledby="dlg-settings-title">
+    <form method="dialog" class="modal-shell">
+      <div class="modal-head">
+        <h1 id="dlg-settings-title">Cấu hình Local LLM &amp; 6GB VRAM</h1>
+        <button type="button" class="icon-close" data-close-dialog="dlg-settings" aria-label="Đóng">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="sub-label">Chọn nhanh máy chủ suy luận (Provider)</div>
+        <div id="provider-preset-row" class="preset-chips"></div>
+
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Base URL (OpenAI-compatible)</span>
+            <input id="cfg-base-url" type="text" placeholder="http://localhost:1234/v1">
+          </label>
+          <label class="field">
+            <span>API Key (nếu có)</span>
+            <input id="cfg-api-key" type="password" placeholder="lm-studio hoặc sk-unsloth-...">
+          </label>
+        </div>
+
+        <div class="form-grid-model">
+          <label class="field">
+            <span>Model đang dùng</span>
+            <input id="cfg-model" type="text" list="cfg-model-options" placeholder="local-model">
+            <datalist id="cfg-model-options"></datalist>
+          </label>
+          <button id="btn-test-llm" type="button" class="btn btn-subtle">Kiểm tra kết nối &amp; Tải Model</button>
+        </div>
+        <div id="cfg-test-result" class="status-banner hidden"></div>
+
+        <hr class="divider">
+        <div class="sub-label">Cấu hình phần cứng khuyến nghị (16GB RAM / 6GB VRAM)</div>
+        <div id="vram-preset-row" class="preset-chips"></div>
+
+        <div class="form-grid-3">
+          <label class="field">
+            <span>Context Window (tokens)</span>
+            <input id="cfg-ctx" type="number" min="1024" max="131072" step="512">
+          </label>
+          <label class="field">
+            <span>Max Output (tokens)</span>
+            <input id="cfg-max-out" type="number" min="128" max="8192" step="64">
+          </label>
+          <label class="field">
+            <span>Repeat Penalty</span>
+            <input id="cfg-repeat" type="number" min="1.0" max="1.6" step="0.02">
+          </label>
+        </div>
+        <div class="form-grid-3">
+          <label class="field">
+            <span>Temperature</span>
+            <input id="cfg-temp" type="number" min="0" max="2" step="0.05">
+          </label>
+          <label class="field">
+            <span>Top-P</span>
+            <input id="cfg-top-p" type="number" min="0.1" max="1" step="0.05">
+          </label>
+          <label class="field checkbox-field">
+            <input id="cfg-strip-think" type="checkbox">
+            <span>Tự lọc thẻ &lt;think&gt;</span>
+          </label>
+        </div>
+
+        <div class="tip-box">
+          <strong>Mẹo tối ưu 6GB VRAM / 16GB RAM:</strong>
+          Trong LM Studio hoặc Unsloth Studio, chọn model <strong>Qwen 7B / Llama 8B Q4_K_M</strong> (hoặc model 4B nếu muốn context 16K), bật <strong>Flash Attention</strong> và nén <strong>KV Cache Q8_0</strong> để chạy mượt ở 8192 token mà không tràn sang RAM chậm.
+        </div>
+
+        <hr class="divider">
+        <div class="theme-row">
+          <span class="sub-label">Giao diện (Màu sắc)</span>
+          <div class="segmented-theme" role="group" aria-label="Chọn giao diện sáng tối">
+            <button type="button" class="theme-btn" data-theme="system">Hệ thống</button>
+            <button type="button" class="theme-btn" data-theme="light">Sáng (Giấy)</button>
+            <button type="button" class="theme-btn" data-theme="dark">Tối (Đêm)</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="submit" value="cancel" class="btn btn-subtle">Đóng</button>
+        <button id="btn-save-llm" type="button" class="btn btn-primary">Lưu cấu hình</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- DIALOG: NEW PROJECT -->
+  <dialog id="dlg-new-project" class="modal-dialog" closedby="any" aria-labelledby="dlg-new-project-title">
+    <form method="dialog" class="modal-shell">
+      <div class="modal-head">
+        <h1 id="dlg-new-project-title">Tạo dự án tiểu thuyết mới</h1>
+        <button type="button" class="icon-close" data-close-dialog="dlg-new-project" aria-label="Đóng">×</button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span>Tên tiểu thuyết *</span>
+          <input id="np-title" type="text" required placeholder="VD: Bụi Tro Thành Cổ">
+        </label>
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Thể loại</span>
+            <input id="np-genre" type="text" value="Fantasy" placeholder="Epic Fantasy, Sci-Fi...">
+          </label>
+          <label class="field">
+            <span>Tác giả tham khảo</span>
+            <input id="np-author" type="text" value="Brandon Sanderson">
+          </label>
+        </div>
+        <label class="field">
+          <span>Ý tưởng cốt lõi (1–2 câu)</span>
+          <textarea id="np-idea" rows="3" placeholder="Nhân vật chính, mục tiêu và cái giá của phép thuật/công nghệ..."></textarea>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button type="submit" value="cancel" class="btn btn-subtle">Hủy</button>
+        <button id="btn-confirm-new-project" type="button" class="btn btn-primary" autofocus>Tạo dự án</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- DIALOG: MEMORY REVIEW & COMMIT -->
+  <dialog id="dlg-memory-review" class="modal-dialog modal-lg" closedby="any" aria-labelledby="dlg-mem-title">
+    <form method="dialog" class="modal-shell">
+      <div class="modal-head">
+        <h1 id="dlg-mem-title">Duyệt &amp; Đồng bộ Ký ức Chương</h1>
+        <button type="button" class="icon-close" data-close-dialog="dlg-memory-review" aria-label="Đóng">×</button>
+      </div>
+      <div class="modal-body">
+        <div id="mem-rev-warnings" class="inline-warnings"></div>
+        <label class="field">
+          <span>Tóm tắt chương (Tầng 3 — dùng cho chương tiếp theo)</span>
+          <textarea id="mem-rev-summary" rows="3"></textarea>
+        </label>
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Mốc thời gian mới</span>
+            <input id="mem-rev-timeline" type="text">
+          </label>
+          <label class="field">
+            <span>Vị trí kết thúc chương</span>
+            <input id="mem-rev-location" type="text">
+          </label>
+        </div>
+        <label class="field">
+          <span>Trạng thái nhân vật (JSON chỉnh nhanh)</span>
+          <textarea id="mem-rev-chars" rows="5" class="mono-textarea"></textarea>
+        </label>
+        <label class="field">
+          <span>Tuyến truyện / Nút thắt (JSON)</span>
+          <textarea id="mem-rev-threads" rows="4" class="mono-textarea"></textarea>
+        </label>
+        <label class="field">
+          <span>Sự thật Canon mới thêm vào FTS5 (mỗi dòng 1 ý)</span>
+          <textarea id="mem-rev-facts" rows="4"></textarea>
+        </label>
+        <label class="field">
+          <span>Rolling Arc Digest cập nhật</span>
+          <textarea id="mem-rev-arc" rows="3"></textarea>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button type="submit" value="cancel" class="btn btn-subtle">Hủy</button>
+        <button id="btn-commit-memory" type="button" class="btn btn-primary">Xác nhận Lưu Ký ức</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- DIALOG: PROMPT PREVIEW -->
+  <dialog id="dlg-prompt-preview" class="modal-dialog modal-lg" closedby="any" aria-labelledby="dlg-prompt-title">
+    <form method="dialog" class="modal-shell">
+      <div class="modal-head">
+        <h1 id="dlg-prompt-title">Toàn bộ Prompt gửi Local LLM</h1>
+        <button type="button" class="icon-close" data-close-dialog="dlg-prompt-preview" aria-label="Đóng">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="sub-label">System Prompt</div>
+        <pre id="preview-system-text" class="code-preview"></pre>
+        <div class="sub-label">User Prompt (đã đóng gói theo ngân sách VRAM)</div>
+        <pre id="preview-user-text" class="code-preview"></pre>
+      </div>
+      <div class="modal-foot">
+        <button type="submit" value="cancel" class="btn btn-primary">Đóng</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- DIALOG: EXPORT -->
+  <dialog id="dlg-export" class="modal-dialog" closedby="any" aria-labelledby="dlg-export-title">
+    <form method="dialog" class="modal-shell">
+      <div class="modal-head">
+        <h1 id="dlg-export-title">Xuất bản thảo Markdown</h1>
+        <button type="button" class="icon-close" data-close-dialog="dlg-export" aria-label="Đóng">×</button>
+      </div>
+      <div class="modal-body">
+        <p class="hint-text">File sẽ được tải xuống trình duyệt và lưu bản sao trong thư mục <code>exports/</code>.</p>
+        <label class="field checkbox-field">
+          <input id="exp-use-edited" type="checkbox" checked>
+          <span>Ưu tiên bản đã qua AI Biên tập (nếu có)</span>
+        </label>
+        <div class="export-buttons">
+          <button id="btn-export-full" type="button" class="btn btn-primary full-width">Xuất toàn bộ tiểu thuyết (.md)</button>
+          <button id="btn-export-chapter" type="button" class="btn btn-subtle full-width">Xuất chương hiện tại (.md)</button>
+          <button id="btn-export-bible" type="button" class="btn btn-subtle full-width">Xuất Story Bible &amp; Ký ức (.md)</button>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="submit" value="cancel" class="btn btn-subtle">Đóng</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
